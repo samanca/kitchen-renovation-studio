@@ -1,4 +1,4 @@
-import {createViewport} from './viewport.js?r000032';
+import {createViewport} from './viewport.js?r000033';
 const $=s=>document.querySelector(s);
 const H=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pretty=s=>s.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
@@ -36,7 +36,7 @@ function setupExplore(){
  canvas.refreshMotion=null;
  if(mode!=='3d'||!model.coffee?.rack||!['hero','front','returnwall','cooking','top','rear','side','open','islandplan','fridge','oven'].includes(scene))return;
  const labels={
-   'PEN-BAR-SWING':'Coffee bar & shelves','PEN-PLATES-LOWER':'Drinkware','PEN-PLATES-UPPER':'Nellie china',
+   'PEN-BAR-SWING':'Coffee bar & shelves','PEN-PLATES-LOWER':names.cupboard,'PEN-PLATES-UPPER':names.nellie,
    'PEN-DL-4':'Flatware','PEN-DL-3':'Knives & serving','PEN-DL-2':'Wraps & bags','PEN-DL-1':'Baking tools',
    'PEN-RIGHT-FOLD':'Appliance tower','PEN-HOOD-OILS':'Oils','PEN-HOOD-SPICES':'Spices',
    'PEN-PRODUCE-DOOR':'Produce pantry','PEN-COOKWARE':'Pots & pans','PEN-SPICE-OPEN':'Boards & utensils',
@@ -126,10 +126,14 @@ const is3d=mode==='3d';$('#hero').style.display=is3d?'none':'block';$('#canvas')
  if(scene==='nellie'&&is3d){
    trayBar.style.display='flex';
    trayBar.innerHTML='<button aria-pressed="false" id="backRow">Reveal rear stacks</button><span>Two banks · 48 pieces each</span>';
+   if(model.split||model.drinkware?.split){
+     trayBar.querySelector('span').textContent='48 dishes · 12 stems';
+     $('#backRow').textContent='Reveal rear row';
+   }
    $('#backRow').onclick=event=>{
      const button=event.currentTarget, rear=button.getAttribute('aria-pressed')==='false';
      button.setAttribute('aria-pressed',String(rear));
-     button.textContent=rear?'Restore front stacks':'Reveal rear stacks';
+     button.textContent=(model.split||model.drinkware?.split)?(rear?'Restore front row':'Reveal rear row'):(rear?'Restore front stacks':'Reveal rear stacks');
      viewport.showRear(rear);
    };
  }
@@ -228,18 +232,26 @@ const is3d=mode==='3d';$('#hero').style.display=is3d?'none':'block';$('#canvas')
        trayBar.querySelectorAll('[data-bank]').forEach(el=>el.classList.toggle('on',Number(el.dataset.bank)===i));
     });
  }
+ if((model.split||model.drinkware?.split)&&$('#drawerSummary')){
+   if(scene==='cupboard')$('#drawerSummary').textContent='From the bottom up · 12 dinner and 12 salad plates, then mugs and water glasses, then 12 cereal and 12 small bowls. Extra mugs, tea and espresso cups sit higher up.';
+   if(scene==='nellie')$('#drawerSummary').textContent='Reserve · 12 of each Nellie dish, six wine glasses and six Champagne flutes. High storage requires assisted access.';
+ }
  setupExplore();
  $('#strip').innerHTML=is3d?'': [...(model.room?.tray_depth?['cookware','oven','fridge']:[]),...(model.room?.left_upper?['spices','produce']:[]),...(model.room?['front','rear','side']:['hero']),...(model.appliance_layout?.sink_storage?['storage']:[]),...(model.appliance_layout?.finishes?['grip','wrap']:[]),'open','exploded','detail'].map(k=>`<button class="thumb ${scene===k?'on':''}" data-view="${k}"><img src="${asset('renders/'+k+'.png')}" alt="">${names[k]}</button>`).join('');
  $('#strip').style.display=is3d?'none':'flex';document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{scene=b.dataset.view;switchView();});partInfo();}
 const state={summary:{renderer:'Mitsuba'}};
 let model,viewport,selected,unit='in',scene='hero',mode='render';
-const asset=p=>'./'+p+'?r000032';
+const asset=p=>'./'+p+'?r000033';
 const status=msg=>$('#status').textContent=msg;
 names.spices='Round board';names.produce='Pantry door';names.section='Section';
 async function boot(){
- const res=await fetch('./model.json?r000032');
+ const res=await fetch('./model.json?r000033');
  if(!res.ok)throw Error('Model unavailable');
  model=await res.json();
+ if(model.split){
+   stationNames.cupboard=names.cupboard='Everyday dishes';
+   names.nellie='Reserve & stemware';
+ }
  if(model.drinkware&&!model.coffee.rack){
    delete stationNames.racks;delete names.racks;
    stationNames.turntable=names.turntable='Lazy Susan';

@@ -357,19 +357,19 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
                 view==='pets'?/^PEN-RS-(PET-|SHIFT2-)/.test(id):
                 view==='bulk'?/^PEN-RS-(BULK-|LOW-(FLOOR|SIDE|BACK|COUNTER))/.test(id):
                 ['jars','drinks','sodas'].includes(view)?id.startsWith('PEN-RS-'+({jars:'JAR-',drinks:'MILK-',sodas:'CAN-'})[view]):
-                view==='cupboard'?/^PEN-LEFT-(?!DOOR|SILL|EDGE)/.test(id):
+                view==='cupboard'?m.userData.part.service_zone?m.userData.part.service_zone==='daily':/^PEN-LEFT-(?!DOOR|SILL|EDGE)/.test(id):
                 view==='snacks'?id.startsWith('PEN-BAR-SNACK-'):
                 view==='racks'?/^PEN-BAR-(RACK-|TURN-)/.test(id):
                 view==='turntable'?id.startsWith('PEN-BAR-TURN-'):
                 view==='brew'?/^PEN-(COFFEE-|BAR-PLATFORM)/.test(id):
                 model.drinkware&&['station','coffee','extended'].includes(view)?/^PEN-(BAR-|COFFEE-|FOLD-HIGH|SLIDE-HIGH|FOLD-DECK|RS-LOW-COUNTER)/.test(id):
-                view==='nellie'?id.startsWith('PEN-UPPER-LEFT-')&&!id.includes('-FACE-'):
+                view==='nellie'?m.userData.part.service_zone?m.userData.part.service_zone==='reserve':id.startsWith('PEN-UPPER-LEFT-')&&!id.includes('-FACE-'):
                 view==='garage'?/^PEN-(RIGHT-(?!LOW)|UPPER-COFFEE-)/.test(id)&&!id.includes('-FACE-'):
                 model.garage&&['coffee','extended'].includes(view)?/^PEN-(BAR-|COFFEE-|FOLD-(?!LOW|VOLUME|BASE)|UPRETURN-PANTRY-)/.test(id)&&!id.includes('-FACE-'):
                 model.garage&&/^PEN-(BAR-|COFFEE-)/.test(id)&&['cooking','cookopen','pockets','folded','returnwall'].includes(view)?view==='returnwall':
                 view==='pockets'?/^PEN-(LEFT-|RIGHT-|BAR-|COFFEE-|UPPER-|HOOD-|COOK-|GAS-)/.test(id)&&!/^PEN-(COOK-TOE|RIGHT-LOW)/.test(id):
                 view==='returnwall'?/^PEN-(RS-|UPRETURN-|SLIDE-|FOLD-|COLD-|CORNER-SCRIBE)/.test(id):
-                view==='uppers'?/^PEN-(RS-|UPPER-|UPRETURN-|CORNER-)/.test(id)&&!id.includes('-FACE-')&&m.userData.part.bounds[0][2]>=model.room.tier_joint:
+                view==='uppers'?m.userData.part.service_zone==='reserve'||/^PEN-(RS-|UPPER-|UPRETURN-|CORNER-)/.test(id)&&!id.includes('-FACE-')&&m.userData.part.bounds[0][2]>=model.room.tier_joint:
                 view==='spicebook'?id.startsWith('PEN-HOOD-R-'):
                 view==='oils'?id.startsWith('PEN-HOOD-L-'):
                 ['hoodopen','hoodclosed'].includes(view)?/^PEN-(HOOD-|GAS-|COOK-(?!TOE))/.test(id):
@@ -517,11 +517,11 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         updatePose();
     }
     function showRear(rear){
-        for(const m of group.children)if(m.userData.part.nest?.endsWith('-1'))m.visible=!rear;
+        for(const m of group.children)if(m.userData.part.service_zone==='reserve'?m.userData.part.drinkware_row===1&&m.userData.part.id.includes('WARE-WINE-'):!m.userData.part.service_zone&&m.userData.part.nest?.endsWith('-1'))m.visible=!rear;
         updatePose();
     }
     function cupRow(row){
-        for(const mesh of group.children)if(mesh.userData.part.drinkware_row)mesh.visible=!row||mesh.userData.part.drinkware_row===row;
+        for(const mesh of group.children)if(mesh.userData.part.drinkware_row&&mesh.userData.part.service_zone!=='reserve')mesh.visible=!row||mesh.userData.part.drinkware_row===row;
         updatePose();
     }
     function setCycle(value){cycle=value;updatePose();}
