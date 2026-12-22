@@ -1,4 +1,4 @@
-import {createViewport} from './viewport.js';
+import {createViewport} from './viewport.js?r000032';
 const $=s=>document.querySelector(s);
 const H=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pretty=s=>s.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
@@ -9,13 +9,15 @@ function hasIslandPlan(md){
 const labels={island_length:'Length',island_width:'Depth',countertop_height:'Countertop height'};
 const pantryViews=['fruit','drygoods','grains'];
 const hoodViews=['spicebook','oils','hoodopen','hoodclosed'];
-const names={nellie:'Nellie china',garage:'Appliance tower',pockets:'Side pockets',uppers:'Upper interiors',spicebook:'Spice book',oils:'Oils & baking',hoodopen:'Both doors open',hoodclosed:'Brass fronts',bakeware:'Bakeware',boards:'Walnut board',sponge:'Sponge trays',sinktip:'Tilt open',fruit:'Produce',drygoods:'Flour & nuts',grains:'Rice & legumes',islandplan:'Island plan',waste:'Sink drawer',carriage:'Drawer assembly',service:'Service access',flatware:'1 · Flatware',tools:'2 · Cooking tools',wraps:'3 · Wraps & bags',baking:'4 · Bakeware',coffee:'Coffee bar',extended:'Slide out',cookware:'Cookware',oven:'Wolf oven',fridge:'Sub-Zero',folded:'Fold door',cookopen:'Open wall',spices:'Spice rack',produce:'Produce baskets',cooking:'Cooking wall',returnwall:'Fridge return',hero:'Perspective',wrap:'Stone rear',grip:'Pull detail',front:'Front',rear:'Rear',side:'Side',top:'Top',open:'Open',storage:'Storage drawers',exploded:'Exploded',detail:'Detail'};
+const stationNames={cupboard:'Drinkware',station:'Closed doors',coffee:'Coffee bar',extended:'Slide out',brew:'Jet & kettle',racks:'Sliding shelves',snacks:'Snack bins'};
+const names={...stationNames,nellie:'Nellie china',garage:'Appliance tower',pockets:'Side pockets',uppers:'Upper interiors',spicebook:'Spice book',oils:'Oils & baking',hoodopen:'Both doors open',hoodclosed:'Brass fronts',bakeware:'Bakeware',boards:'Walnut board',sponge:'Sponge trays',sinktip:'Tilt open',fruit:'Produce',drygoods:'Flour & nuts',grains:'Rice & legumes',islandplan:'Island plan',waste:'Sink drawer',carriage:'Drawer assembly',service:'Service access',flatware:'1 · Flatware',tools:'2 · Cooking tools',wraps:'3 · Wraps & bags',baking:'4 · Bakeware',coffee:'Coffee bar',extended:'Slide out',cookware:'Cookware',oven:'Wolf oven',fridge:'Sub-Zero',folded:'Fold door',cookopen:'Open wall',spices:'Spice rack',produce:'Produce baskets',cooking:'Cooking wall',returnwall:'Fridge return',hero:'Perspective',wrap:'Stone rear',grip:'Pull detail',front:'Front',rear:'Rear',side:'Side',top:'Top',open:'Open',storage:'Storage drawers',exploded:'Exploded',detail:'Detail'};
 function number(mm){const n=Number(mm);if(unit==='mm')return Number(n.toFixed(4))+' mm';
  const inch=n/25.4,thirty=Math.round(inch*32),whole=Math.floor(thirty/32);let a=thirty%32,b=32;
  if(Math.abs(thirty/32-inch)>.000001)return Number(inch.toFixed(4))+' in';
  if(!a)return whole+' in';while(a%2===0){a/=2;b/=2;}return (whole?whole+' ':'')+a+'/'+b+' in';}
 function buttonList(items,active,attr){return items.map(([id,label])=>`<button ${attr}="${id}" class="${id===active?'on':''}">${label}</button>`).join('');}
 function partInfo(){const p=model.parts.find(x=>x.id===selected);$('#part').value=p?.id||'';$('#partinfo').innerHTML=p?`<b>${H(p.label)}</b><br>${H(p.id)}<br>${p.bounds[1].map((v,i)=>number(v-p.bounds[0][i])).join(' × ')}<br>${H(pretty(p.material))} · ${p.cuttable?'Finished part':'Fixture or hardware study'}`:'Select a part in the 3D view or choose it here.';
+ if(p?.motion_group==='PEN-BAR-SWING' && mode==='3d' && $('#cycle')?.isConnected && ['station','coffee','extended'].includes(scene))return;
  if(p?.motion_group && mode==='3d' && !['section','exploded','folded'].includes(scene)){
     const btn=document.createElement('button');
     btn.className='linkbtn';btn.style.display='block';
@@ -26,36 +28,100 @@ function partInfo(){const p=model.parts.find(x=>x.id===selected);$('#part').valu
             el.value=viewport.groupIsOpen(p.motion_group)?90:0;
             el.nextElementSibling.textContent=el.value+'°';
         }
-      });partInfo();};$('#partinfo').append(btn);
+      });$('#canvas').refreshMotion?.({detail:p.motion_group});partInfo();};$('#partinfo').append(btn);
  }}
+function setupExplore(){
+ const canvas=$('#canvas'),bar=$('#trayBar');
+ if(canvas.refreshMotion)canvas.removeEventListener('mechanism',canvas.refreshMotion);
+ canvas.refreshMotion=null;
+ if(mode!=='3d'||!model.coffee?.rack||!['hero','front','returnwall','cooking','top','rear','side','open','islandplan','fridge','oven'].includes(scene))return;
+ const labels={
+   'PEN-BAR-SWING':'Coffee bar & shelves','PEN-PLATES-LOWER':'Drinkware','PEN-PLATES-UPPER':'Nellie china',
+   'PEN-DL-4':'Flatware','PEN-DL-3':'Knives & serving','PEN-DL-2':'Wraps & bags','PEN-DL-1':'Baking tools',
+   'PEN-RIGHT-FOLD':'Appliance tower','PEN-HOOD-OILS':'Oils','PEN-HOOD-SPICES':'Spices',
+   'PEN-PRODUCE-DOOR':'Produce pantry','PEN-COOKWARE':'Pots & pans','PEN-SPICE-OPEN':'Boards & utensils',
+   'ISL-SINK-WASTE-PULLOUT':'Waste & recycling','ISL-SINK-TILT':'Sponge tray','ISL-LEFT-STORAGE-DRAWER':'Microwave base drawer',
+   'ISL-LEFT-WOLF-DRAWER':'Microwave','PEN-COLD-SWING':'Refrigerator','PEN-FREEZE-1':'Freezer 1','PEN-FREEZE-2':'Freezer 2',
+   'PEN-UPPER-COFFEE-FACE-1':'Above appliances','PEN-UPRETURN-PANTRY-FACE-1':'Upper pantry · left',
+   'PEN-UPRETURN-PANTRY-FACE-2':'Upper pantry · right','PEN-UPRETURN-COLD-FACE-1':'Above refrigerator',
+   'ISL-RIGHT-ASKO-PANEL':'Dishwasher','PEN-OVEN-LOW':'Oven','PEN-SLIDE-LOW':'Dry food','PEN-FOLD-LOW':'Lower pantry'
+ };
+ const groups=viewport.mechanisms().filter(id=>labels[id]);
+ if(!groups.length)return;
+ $('.stage-label').textContent='Tap a door or drawer to toggle · Drag to orbit';
+ bar.style.display='flex';
+ bar.innerHTML='<select id="mechanism" aria-label="Door or drawer"></select><button id="motionToggle"></button><button id="closeAll">Close all</button><span class="help" id="motionState" aria-live="polite"></span>';
+ const select=$('#mechanism');
+ for(const id of Object.keys(labels))if(groups.includes(id))select.add(new Option(labels[id],id));
+ const refresh=e=>{
+   if(groups.includes(e?.detail))select.value=e.detail;
+   const open=viewport.groupIsOpen(select.value);
+   $('#motionToggle').textContent=open?'Close':'Open';
+   $('#motionState').textContent=groups.filter(id=>viewport.groupIsOpen(id)).length+' open · Preview motion';
+ };
+ canvas.refreshMotion=refresh;canvas.addEventListener('mechanism',refresh);
+ select.onchange=refresh;
+ $('#motionToggle').onclick=()=>{viewport.toggleGroup(select.value);refresh();partInfo();};
+ $('#closeAll').onclick=()=>{viewport.closeAll();refresh();partInfo();};
+ refresh();
+}
 function switchView(){
  document.querySelector('h2').textContent=scene==='pockets'?'Plate doors':names[scene]||model.garage.flatMap(r=>r.items).find(i=>i.view===scene)?.name||'Section';
- history.replaceState(null,'','#'+scene);
+ history.replaceState(null,'','#'+scene+(mode==='3d'?'/3d':''));
 const is3d=mode==='3d';$('#hero').style.display=is3d?'none':'block';$('#canvas').style.display=is3d?'block':'none';
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode));
  if(is3d&&!viewport){try{viewport=createViewport($('#canvas'),model,{onSelect:p=>{selected=p?.id;partInfo();}});viewport.select(selected);}catch(e){status('Interactive viewer could not start. '+e.message,true);mode='render';switchView();return;}}
  const product=model.garage?.flatMap(row=>row.items).find(i=>i.view===scene);
  document.querySelectorAll('.catalog button').forEach(b=>b.classList.toggle('active',b.dataset.view===scene));
  if(is3d && scene==='grip')scene='storage';
- if(is3d){const pose=scene==='waste'?'waste':['garage','pockets','spicebook','oils','hoodopen','bakeware','boards','sinktip','sponge','coffee','extended','cookware','cookopen','spices','produce'].includes(scene)?'open':['folded','open','storage','exploded','section'].includes(scene)?scene:'closed';viewport.setMode(pose);viewport.setView(product?scene:['nellie','garage','pockets','uppers','returnwall',...hoodViews,'bakeware','boards','sponge','sinktip',...pantryViews,'islandplan','waste','carriage','service','flatware','tools','wraps','baking','coffee','extended','oven','fridge','cookware','folded','cooking','cookopen','spices','produce','front','rear','side','top','storage','wrap'].includes(scene)?scene:'hero');}
+ if(is3d){const pose=scene==='waste'?'waste':['racks','turntable','brew','corner','pets','garage','pockets','spicebook','oils','hoodopen','bakeware','boards','sinktip','sponge','coffee','extended','cookware','cookopen','spices','produce'].includes(scene)?'open':['folded','open','storage','exploded','section'].includes(scene)?scene:'closed';viewport.setMode(pose);viewport.setView((model.drinkware&&stationNames[scene])||product||model.reserve?.views[scene]?scene:['nellie','garage','pockets','uppers','returnwall',...hoodViews,'bakeware','boards','sponge','sinktip',...pantryViews,'islandplan','waste','carriage','service','flatware','tools','wraps','baking','coffee','extended','oven','fridge','cookware','folded','cooking','cookopen','spices','produce','front','rear','side','top','storage','wrap'].includes(scene)?scene:'hero');}
  else if(scene==='section')scene='hero';
  if(!is3d)$('#hero').src=asset('renders/'+scene+'.png');
  $('.stage-label').textContent=is3d?'Drag to orbit · Shift-drag to pan · Scroll to zoom':((model.door_actions&&scene==='pockets'?'Plate doors':product?.name||names[scene])+' · '+state.summary.renderer.split(' path tracer')[0]);
  const drawerViews=model.drawers?.levels||[];
+ const layout=drawerViews.find(d=>d.view===scene);
  if(drawerViews.length) $('#drawerSummary').textContent=drawerViews.find(d=>d.view===scene)?.summary||'';
  if(model.pantry){
    const bank=model.pantry,row=bank.rows[pantryViews.indexOf(scene)];
    $('#pantryMap').textContent=row?.title||'';
  }
- const basic=model.room?.left_upper?['hero','cooking','returnwall','front',...(model.nellie?['nellie']:[]),...(product||scene==='garage'?['garage']:[]),...(model.door_actions?['pockets','oils','spicebook','sinktip']:[]),...(model.garage?['garage','coffee','extended','front']:[]),...(model.room.stone_top?['cooking','pockets','returnwall','hero']:[]),...(model.room.cabinet_top?['cooking','returnwall','uppers','hero']:[]),...(model.wings?hoodViews:[]),...(model.cookware?.rack?['produce','bakeware','boards','spices']:[]),...(model.pantry?['sinktip','sponge',...pantryViews]:[]),...(hasIslandPlan(model)?['islandplan']:[]),...(model.appliance_layout?.sink_storage?.service?['waste','carriage','service']:[]),...drawerViews.map(d=>d.view),...(model.coffee?['coffee','extended']:[]),'hero','cooking',...(model.room.fold_joint?['folded']:[]),'cookopen',...(model.room.tray_depth?['cookware','oven','fridge']:[]),...(is3d?[]:['returnwall']),'top']:model.room&&!is3d?['hero','cooking','returnwall','top','open']:['hero','front','rear',...(model.appliance_layout?.finishes?['wrap']:[]),'side','top'];
+ const basic=model.room?.left_upper?['hero','cooking','returnwall','front',...(model.coffee?.rack?['hero','cooking','returnwall','front']:[]),...(model.drinkware?Object.keys(stationNames):[]),...(model.reserve?["uppers",...Object.keys(model.reserve.views)]:[]),...(drawerViews[0]?.zones?drawerViews.map(r=>r.view):[]),...(model.nellie?['nellie']:[]),...(product||scene==='garage'?['garage']:[]),...(model.door_actions?['pockets','oils','spicebook','sinktip']:[]),...(model.garage?['garage','coffee','extended','front']:[]),...(model.room.stone_top?['cooking','pockets','returnwall','hero']:[]),...(model.room.cabinet_top?['cooking','returnwall','uppers','hero']:[]),...(model.wings?hoodViews:[]),...(model.cookware?.rack?['produce','bakeware','boards','spices']:[]),...(model.pantry?['sinktip','sponge',...pantryViews]:[]),...(hasIslandPlan(model)?['islandplan']:[]),...(model.appliance_layout?.sink_storage?.service?['waste','carriage','service']:[]),...drawerViews.map(d=>d.view),...(model.coffee?['coffee','extended']:[]),'hero','cooking',...(model.room.fold_joint?['folded']:[]),'cookopen',...(model.room.tray_depth?['cookware','oven','fridge']:[]),...(is3d?[]:['returnwall']),'top']:model.room&&!is3d?['hero','cooking','returnwall','top','open']:['hero','front','rear',...(model.appliance_layout?.finishes?['wrap']:[]),'side','top'];
  const views=is3d?[...basic,...(model.appliance_layout?.sink_storage?['storage']:[]),'open','exploded','section']:basic;
  $('#views').innerHTML=buttonList([...new Set(views)].map(k=>[k,model.door_actions&&k==='pockets'?'Plate doors':names[k]||'Section']),scene,'data-view');
  const trayBar=$('#trayBar');
+ trayBar.replaceChildren();
  trayBar.style.display=(scene==='cookware'&&model.cookware)?'flex':'none';
  if(product){
    trayBar.style.display='flex';
    trayBar.innerHTML=`<button data-view="garage">← Tower</button><strong>${H(product.model)}</strong><span>${product.size.map(v=>Number(v.toFixed(2))).join(' × ')} mm · W × D × H</span><span>${Number(product.clear_above.toFixed(2))} mm above</span>`;
    if(/^https:\/\//.test(product.url))trayBar.innerHTML+=`<a class="linkbtn" href="${H(product.url)}" target="_blank" rel="noopener noreferrer">Product reference ↗</a>`;
+ }
+ if(model.drinkware&&is3d&&scene==='cupboard'){
+   trayBar.style.display='flex';
+   trayBar.innerHTML=buttonList([['0','All rows'],['1','Front row'],['2','Second row'],['3','Third row']],'0','data-cup');
+   trayBar.querySelectorAll('button').forEach(btn=>btn.onclick=()=>{
+     viewport.cupRow(Number(btn.dataset.cup));
+     trayBar.querySelectorAll('button').forEach(t=>t.classList.toggle('on',btn===t));
+   });
+ }
+ if(model.drinkware&&is3d&&['station','coffee','extended'].includes(scene)){
+   trayBar.style.display='flex';
+   const start={station:0,coffee:50,extended:100}[scene];
+   trayBar.innerHTML=`<label>Opening sequence <input type="range" min="0" max="100" value="${start}" id="cycle"></label><output id="cycleLabel"></output>`;
+   const update=()=>{
+     const v=Number($('#cycle').value);
+     viewport.setCycle(v/100);
+     $('#cycleLabel').textContent=v===0?'Closed':v<50?'Slide left · fold right':v===50?'Doors open':v<=80?'Extend both appliances':model.coffee.rack?'Slide shelves to the right':'Slide & rotate the corner shelves';
+   };
+   $('#cycle').oninput=update;update();
+ }
+ if(model.reserve&&['pets','corner'].includes(scene)&&is3d){
+   trayBar.style.display='flex';
+   trayBar.innerHTML='<button id="sideShift">Park in corner</button><span>Side travel · '+model.reserve.travel+' mm</span>';
+   $('#sideShift').onclick=e=>{
+     for(const i of scene==='pets'?[2]:model.drinkware?[2,3]:[0,1,2,3])viewport.toggleGroup('PEN-RS-SHIFT'+i);
+     e.currentTarget.textContent=viewport.groupIsOpen('PEN-RS-SHIFT2')?'Park in corner':'Bring into opening';
+   };
  }
  if(scene==='nellie'&&is3d){
    trayBar.style.display='flex';
@@ -162,17 +228,24 @@ const is3d=mode==='3d';$('#hero').style.display=is3d?'none':'block';$('#canvas')
        trayBar.querySelectorAll('[data-bank]').forEach(el=>el.classList.toggle('on',Number(el.dataset.bank)===i));
     });
  }
+ setupExplore();
  $('#strip').innerHTML=is3d?'': [...(model.room?.tray_depth?['cookware','oven','fridge']:[]),...(model.room?.left_upper?['spices','produce']:[]),...(model.room?['front','rear','side']:['hero']),...(model.appliance_layout?.sink_storage?['storage']:[]),...(model.appliance_layout?.finishes?['grip','wrap']:[]),'open','exploded','detail'].map(k=>`<button class="thumb ${scene===k?'on':''}" data-view="${k}"><img src="${asset('renders/'+k+'.png')}" alt="">${names[k]}</button>`).join('');
  $('#strip').style.display=is3d?'none':'flex';document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{scene=b.dataset.view;switchView();});partInfo();}
 const state={summary:{renderer:'Mitsuba'}};
 let model,viewport,selected,unit='in',scene='hero',mode='render';
-const asset=p=>'./'+p;
+const asset=p=>'./'+p+'?r000032';
 const status=msg=>$('#status').textContent=msg;
 names.spices='Round board';names.produce='Pantry door';names.section='Section';
 async function boot(){
- const res=await fetch('./model.json');
+ const res=await fetch('./model.json?r000032');
  if(!res.ok)throw Error('Model unavailable');
  model=await res.json();
+ if(model.drinkware&&!model.coffee.rack){
+   delete stationNames.racks;delete names.racks;
+   stationNames.turntable=names.turntable='Lazy Susan';
+ }
+ Object.assign(names,model.reserve?.views||{});
+ if(model.drinkware)Object.assign(names,{tools:'2 · Knives & serving',baking:'4 · Baking tools'});
  const products=model.garage.flatMap(row=>row.items);
  $('#catalog').innerHTML=products.map(i=>`<button data-view="${H(i.view)}"><img loading="lazy" src="./renders/${H(i.view)}.png" alt="">${H(i.name)}</button>`).join('');
  $('#part').add(new Option('Choose a component',''));
@@ -180,7 +253,12 @@ async function boot(){
  $('#part').onchange=e=>{selected=e.target.value;if(selected)mode='3d';switchView();viewport?.select(selected);};
  $('#units').onchange=e=>{unit=e.target.value;partInfo();};
  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;switchView();});
- const route=()=>{const key=location.hash.slice(1);scene=Object.hasOwn(names,key)||products.some(i=>i.view===key)?key:'hero';switchView()};
+ const route=()=>{
+   const [key,variant]=location.hash.slice(1).split('/');
+   scene=model.scenes.includes(key)||key==='section'?key:'hero';
+   mode=(variant==='3d'||!key||scene==='section')?'3d':'render';
+   switchView();
+ };
  window.addEventListener('hashchange',route);
  status('');route();
 }

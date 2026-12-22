@@ -7,7 +7,7 @@ const finishes = {
     brass: 0xb69157, brushed_brass: 0xb69157, fireclay: 0xf0ece3, glass: 0xa3c3be,
     satin_pull:0xcfd1d3, smoked_glass: 0x11151a, bronze: 0x65452b, bond: 0xaaa090, graphite_polymer: 0x4f5457, sage_polymer: 0x75997d, stainless: 0xb6b9b6, hardware: 0x7c7d78, walnut: 0x85624d,
 };
-const VIEWS = {nellie:[3.04,.07],garage:[3.03,.09],pockets:[2.99,.17],uppers:[2.58,.30],returnwall:[Math.PI/2,0],spicebook:[2.44,.13],oils:[-2.44,.14],hoodopen:[Math.PI,-.065],hoodclosed:[2.96,-.065],boards:[-1.89,.43],bakeware:[3.04,.09],sponge:[.09,1.18],sinktip:[.31,.69],fruit:[3.11,1.24],drygoods:[3.11,1.24],grains:[3.11,1.24],islandplan:[0,Math.PI/2-.001],waste:[.69,.46],service:[.04,.04],carriage:[2.59,.54],flatware:[3.11,1.22],tools:[3.11,1.22],wraps:[3.11,1.22],baking:[3.11,1.22],coffee:[3.09,.045],extended:[2.68,.33],cookware:[2.9,.31],oven:[2.94,.15],fridge:[1.85,.14],folded:[2.82,.14],cooking:[Math.PI,0],cookopen:[2.66,.21],spices:[2.05,.31],produce:[2.74,.43],hero:[.48,.39],wrap:[Math.PI+.516,.41],storage:[.32,.65],front:[0,0],rear:[Math.PI,0],side:[Math.PI/2,0],top:[0,Math.PI/2-.001]};
+const VIEWS = {racks:[2,.49],cupboard:[3.09,.06],station:[1.68,.1],turntable:[2.04,.5],snacks:[1.83,.48],brew:[1.95,.43],corner:[1.75,.1],pets:[1.9,.47],bulk:[1.24,.27],drinks:[1.82,.58],sodas:[1.82,.58],jars:[1.82,.58],nellie:[3.04,.07],garage:[3.03,.09],pockets:[2.99,.17],uppers:[2.58,.30],returnwall:[Math.PI/2,0],spicebook:[2.44,.13],oils:[-2.44,.14],hoodopen:[Math.PI,-.065],hoodclosed:[2.96,-.065],boards:[-1.89,.43],bakeware:[3.04,.09],sponge:[.09,1.18],sinktip:[.31,.69],fruit:[3.11,1.24],drygoods:[3.11,1.24],grains:[3.11,1.24],islandplan:[0,Math.PI/2-.001],waste:[.69,.46],service:[.04,.04],carriage:[2.59,.54],flatware:[3.11,1.22],tools:[3.11,1.22],wraps:[3.11,1.22],baking:[3.11,1.22],coffee:[3.09,.045],extended:[2.68,.33],cookware:[2.9,.31],oven:[2.94,.15],fridge:[1.85,.14],folded:[2.82,.14],cooking:[Math.PI,0],cookopen:[2.66,.21],spices:[2.05,.31],produce:[2.74,.43],hero:[.48,.39],wrap:[Math.PI+.516,.41],storage:[.32,.65],front:[0,0],rear:[Math.PI,0],side:[Math.PI/2,0],top:[0,Math.PI/2-.001]};
 
 function textures() {
     const cache = new Map();
@@ -73,21 +73,34 @@ function cadGeometry(part) {
     return mesh;
 }
 
-function posedMatrix(part, mode, center) {
+function posedMatrix(part, mode, center, step=1) {
     const m=new THREE.Matrix4();
     const motion=part.motion;
+    const u=['rack','carousel'].includes(motion?.stage)?Math.max(0,5*step-4):motion?.stage==='extend'?Math.max(0,2*step-1):motion?.stage==='swing'?Math.min(1,2*step):step;
     if (mode==='open' && motion?.kind==='tilt') {
         const [x,y,z]=motion.pivot;
-        return m.makeTranslation(x,y,z).multiply(new THREE.Matrix4().makeRotationX(THREE.MathUtils.degToRad(motion.angle_deg)))
+        return m.makeTranslation(x,y,z).multiply(new THREE.Matrix4().makeRotationX(THREE.MathUtils.degToRad(motion.angle_deg*u)))
             .multiply(new THREE.Matrix4().makeTranslation(-x,-y,-z));
     }
-    if (mode==='open' && motion?.kind==='slide') return m.makeTranslation(...motion.travel);
+    if (mode==='open' && motion?.kind==='slide') {
+        const seq=motion.sequence;
+
+        if(!seq)return m.makeTranslation(...motion.travel.map(v=>v*u));
+        if(seq==='recess')return m.makeTranslation(motion.travel[0]*Math.min(1,4*u),motion.travel[1]*Math.max(0,(4*u-1)/3),0);
+        const [x,y,z]=motion.center;
+        const [dx,dy,dz]=seq==='carousel'?motion.travel.map(v=>v*u):[seq==='foldL'?2*motion.span*Math.sin(u*Math.PI/2):0,0,0];
+        return m.makeTranslation(x+dx,y+dy,z+dz)
+            .multiply(new THREE.Matrix4().makeRotationZ((seq==='foldL'?-1:1)*u*Math.PI/2))
+            .multiply(new THREE.Matrix4().makeTranslation(-x,-y,-z));
+    }
     if ((mode==='open'||(mode==='folded'&&motion?.fold)) && motion?.kind==='hinge') {
         const [x,y,z]=motion.pivot;
         // The free half rotates around a joint carried by the fixed half.
         const [length,offset,travel]=motion.fold||[0,0,0];
-        const dx=(motion.mirror?-1:1)*(offset-length),dy=length+offset-(mode==='open'?travel:0);
-        return m.makeTranslation(x+dx,y+dy,z).multiply(new THREE.Matrix4().makeRotationZ(THREE.MathUtils.degToRad(motion.angle_deg)))
+        const angle=THREE.MathUtils.degToRad(motion.angle_deg*(motion.fold?Math.min(1,2*u):u));
+        const dx=(motion.mirror?-1:1)*(length*(Math.cos(angle)-1)+offset*Math.abs(Math.sin(angle)));
+        const dy=length*Math.abs(Math.sin(angle))+offset*(1-Math.cos(angle))-(mode==='open'?travel*Math.max(0,2*u-1):0);
+        return m.makeTranslation(x+dx,y+dy,z).multiply(new THREE.Matrix4().makeRotationZ(angle))
             .multiply(new THREE.Matrix4().makeTranslation(-x,-y,-z));
     }
     if (mode==='exploded') {
@@ -150,13 +163,37 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         key.shadow.bias=-.0001;
     }
     function redraw(){if(resizeFrame===null)resizeFrame=requestAnimationFrame(draw);}
+    // Indicative inspection pivots for fixed design envelopes. Do not change CAD data.
+    function previewParts(parts){
+        if(!model.coffee?.rack)return parts;
+        const byId=new Map(parts.map(p=>[p.id,p]));
+        const fronts={
+            'PEN-SLIDE-LOW':-1,'PEN-FOLD-LOW':1,'PEN-UPRETURN-PANTRY-FACE-1':-1,
+            'PEN-UPRETURN-PANTRY-FACE-2':1,'PEN-UPRETURN-COLD-FACE-1':1,'PEN-UPPER-COFFEE-FACE-1':0
+        };
+        return parts.map(p=>{
+            if(p.motion)return p;
+            const id=p.id.replace(/-PULL$/,'');
+            if(Object.hasOwn(fronts,id)){
+                const [lo,hi]=byId.get(id).bounds, hand=fronts[id];
+                return {...p,motion_group:id,motion:{kind:'hinge',pivot:hand?[hi[0],hand<0?lo[1]:hi[1],lo[2]]:[lo[0],hi[1],lo[2]],angle_deg:hand?hand*85:85}};
+            }
+            const oven=/^PEN-OVEN-(BAND|GLASS|LOW|PULL|POST-)/.test(p.id);
+            if(oven||id==='ISL-RIGHT-ASKO-PANEL'){
+                const key=oven?'PEN-OVEN-LOW':'ISL-RIGHT-ASKO-PANEL';
+                const [a,b]=byId.get(key).bounds;
+                return {...p,motion_group:key,motion:{kind:'tilt',pivot:[a[0],oven?b[1]:a[1],a[2]],angle_deg:oven?-85:85}};
+            }
+            return p;
+        });
+    }
     function rebuild() {
         for(const mesh of group.children.slice()){
             group.remove(mesh);
             mesh.geometry.dispose();mesh.material.dispose();
         }
         bounds.makeEmpty();
-        for(const p of model.parts){
+        for(const p of previewParts(model.parts)){
             const mesh=new THREE.Mesh(cadGeometry(p),surface(p,tex));
             mesh.userData.part=p;mesh.name=p.id;mesh.matrixAutoUpdate=false;
             mesh.castShadow=true;mesh.receiveShadow=true;
@@ -208,7 +245,7 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         if(!['waste','folded','closed','open','storage','exploded','section'].includes(value))throw Error('Unknown model pose.');
         activeTray=0;activeBank=0;
         mode=value;
-        wingAngles.clear();overrides.clear();
+        wingAngles.clear();overrides.clear();tweens.clear();
         updatePose();
     }
     function groupIsOpen(id){
@@ -222,20 +259,48 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         }
         return mode === 'open';
     }
+    const tweens=new Map();
+    let animation=null;
+    const explore=()=>['hero','front','returnwall','cooking','top','rear','side','open','islandplan','fridge','oven'].includes(stationView);
+    function mechanisms(){
+        return [...new Set(group.children.filter(m=>m.visible).map(m=>m.userData.part.motion_group).filter(Boolean))];
+    }
+    function animate(now){
+        animation=null;
+        for(const [id,t] of tweens){
+            const u=Math.min(1,Math.max(0,(now-t.time)/t.duration));
+            t.current=t.from+(t.to-t.from)*u*u*(3-2*u);
+            if(u===1)tweens.delete(id);
+        }
+        updatePose(true);
+        if(tweens.size)animation=requestAnimationFrame(animate);
+    }
+    function changeGroup(id,open){
+        const from=tweens.get(id)?.current??Number(groupIsOpen(id));
+        wingAngles.delete(id);overrides.set(id,open);
+        if(explore()&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+            tweens.set(id,{from,to:Number(open),time:performance.now(),current:from,duration:id==='PEN-BAR-SWING'?1550:540});
+            if(animation===null)animation=requestAnimationFrame(animate);
+        }else updatePose(explore());
+    }
+    function closeAll(){
+        for(const id of mechanisms())if(groupIsOpen(id))changeGroup(id,false);
+    }
     function toggleGroup(id){
         if(!id || !group.children.some(m=>m.userData.part.motion_group===id))return;
-        wingAngles.delete(id);overrides.set(id,!groupIsOpen(id));
-        updatePose();
+        changeGroup(id,!groupIsOpen(id));
     }
-    let stationView='';
-    function updatePose(){
+    let stationView='', cycle=null;
+    function updatePose(steady=false){
         for(const mesh of group.children){
             const p=mesh.userData.part;
             const pose=(['waste','open','closed','storage'].includes(mode)) && p.motion_group ? (groupIsOpen(p.motion_group)?'open':'closed') : mode;
             const angle=wingAngles.get(p.motion_group);
             const part=angle===undefined?p:{...p,motion:{...p.motion,angle_deg:Math.sign(p.motion.angle_deg)*angle}};
-            mesh.matrix.copy(posedMatrix(part,pose,center));
-            if(['pockets','coffee','cookopen'].includes(stationView)&&['PEN-RIGHT-FOLD','PEN-BAR-SWING'].includes(p.motion_group)&&p.motion?.stage==='extend')mesh.matrix.identity();
+            const tween=tweens.get(p.motion_group);
+            const manual=cycle!==null&&p.motion_group==='PEN-BAR-SWING';
+            mesh.matrix.copy(posedMatrix(part,manual||tween?'open':pose,center,manual?cycle:tween?.current??1));
+            if(!manual&&['pockets','coffee','cookopen'].includes(stationView)&&['PEN-RIGHT-FOLD','PEN-BAR-SWING'].includes(p.motion_group)&&['extend','carousel','rack'].includes(p.motion?.stage))mesh.matrix.identity();
             if(stationView==='bakeware' && p.motion?.stage==='extend')mesh.matrix.identity();
             if(['produce','cookopen'].includes(stationView) && p.motion_group==='PEN-PRODUCE-DOOR' && p.motion?.stage==='extend'){
                 const row=model.pantry.rows.findIndex(r=>p.id.startsWith(r.group+'-'))+1;
@@ -251,7 +316,7 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         }
         if(mode==='section'){ yaw=.8; pitch=.34; }
         group.updateMatrixWorld(true);
-        fit();
+        if(!steady)fit();
         redraw();
     }
     function fit(){
@@ -275,7 +340,7 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
     }
     function direction(){return v3([Math.sin(yaw)*Math.cos(pitch),-Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch)]);}
     function setView(view){
-        stationView=view;
+        stationView=view;cycle=null;
         const drawer=model.pantry?.rows[["fruit","drygoods","grains"].indexOf(view)]||model.drawers?.levels.find(row=>row.view===view);
         const product=model.garage?.flatMap(row=>row.items).find(i=>i.view===view);
         if(product){
@@ -288,13 +353,23 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         for(const m of group.children){
             const id=m.userData.part.id;
             m.visible=model.garage&&view==='front'?id.startsWith('ISL-'):
+                view==='corner'?/^PEN-(RS-|UPRETURN-)/.test(id)&&!id.includes('-FACE-')&&!/^PEN-RS-(BLIND|SCRIBE)$/.test(id):
+                view==='pets'?/^PEN-RS-(PET-|SHIFT2-)/.test(id):
+                view==='bulk'?/^PEN-RS-(BULK-|LOW-(FLOOR|SIDE|BACK|COUNTER))/.test(id):
+                ['jars','drinks','sodas'].includes(view)?id.startsWith('PEN-RS-'+({jars:'JAR-',drinks:'MILK-',sodas:'CAN-'})[view]):
+                view==='cupboard'?/^PEN-LEFT-(?!DOOR|SILL|EDGE)/.test(id):
+                view==='snacks'?id.startsWith('PEN-BAR-SNACK-'):
+                view==='racks'?/^PEN-BAR-(RACK-|TURN-)/.test(id):
+                view==='turntable'?id.startsWith('PEN-BAR-TURN-'):
+                view==='brew'?/^PEN-(COFFEE-|BAR-PLATFORM)/.test(id):
+                model.drinkware&&['station','coffee','extended'].includes(view)?/^PEN-(BAR-|COFFEE-|FOLD-HIGH|SLIDE-HIGH|FOLD-DECK|RS-LOW-COUNTER)/.test(id):
                 view==='nellie'?id.startsWith('PEN-UPPER-LEFT-')&&!id.includes('-FACE-'):
                 view==='garage'?/^PEN-(RIGHT-(?!LOW)|UPPER-COFFEE-)/.test(id)&&!id.includes('-FACE-'):
                 model.garage&&['coffee','extended'].includes(view)?/^PEN-(BAR-|COFFEE-|FOLD-(?!LOW|VOLUME|BASE)|UPRETURN-PANTRY-)/.test(id)&&!id.includes('-FACE-'):
                 model.garage&&/^PEN-(BAR-|COFFEE-)/.test(id)&&['cooking','cookopen','pockets','folded','returnwall'].includes(view)?view==='returnwall':
                 view==='pockets'?/^PEN-(LEFT-|RIGHT-|BAR-|COFFEE-|UPPER-|HOOD-|COOK-|GAS-)/.test(id)&&!/^PEN-(COOK-TOE|RIGHT-LOW)/.test(id):
-                view==='returnwall'?/^PEN-(UPRETURN-|SLIDE-|FOLD-|COLD-|CORNER-SCRIBE)/.test(id):
-                view==='uppers'?/^PEN-(UPPER-|UPRETURN-|CORNER-)/.test(id)&&!id.includes('-FACE-')&&m.userData.part.bounds[0][2]>=model.room.tier_joint:
+                view==='returnwall'?/^PEN-(RS-|UPRETURN-|SLIDE-|FOLD-|COLD-|CORNER-SCRIBE)/.test(id):
+                view==='uppers'?/^PEN-(RS-|UPPER-|UPRETURN-|CORNER-)/.test(id)&&!id.includes('-FACE-')&&m.userData.part.bounds[0][2]>=model.room.tier_joint:
                 view==='spicebook'?id.startsWith('PEN-HOOD-R-'):
                 view==='oils'?id.startsWith('PEN-HOOD-L-'):
                 ['hoodopen','hoodclosed'].includes(view)?/^PEN-(HOOD-|GAS-|COOK-(?!TOE))/.test(id):
@@ -311,7 +386,7 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
                 view==='fridge'?/^PEN-COLD-(?!CROWN|UPPER)/.test(id):
                 ['boards','spices'].includes(view)?id.startsWith('PEN-SPICE-'):
                 view==='produce'?/^PEN-(PRODUCE-|RIGHT-LOW)/.test(id):
-                ['folded','cooking','cookopen'].includes(view)?/^PEN-(?!CORNER-|UPRETURN-|SLIDE-|FOLD-|COLD-)/.test(id):true;
+                ['folded','cooking','cookopen'].includes(view)?/^PEN-(?!RS-|CORNER-|UPRETURN-|SLIDE-|FOLD-|COLD-)/.test(id):true;
         }
         [yaw,pitch]=model.room&&view==='hero'?[2.57,.50]:model.garage&&view==='coffee'?[1.65,.09]:model.garage&&view==='extended'?[1.97,.35]:VIEWS[view];updatePose();
     }
@@ -335,6 +410,7 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         ctx.fillStyle=wash;ctx.fillRect(-1,-1,2,2);ctx.restore();
         const faces=[];
         for(const mesh of group.children){
+            if(!mesh.visible)continue;
             const p=mesh.userData.part;
             const points=p.vertices.map(v=>v3(v).applyMatrix4(mesh.matrix));
             const color=new THREE.Color(mesh.material.color);
@@ -385,7 +461,9 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         raycaster.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
         const hit=raycaster.intersectObjects(group.children.filter(m=>m.visible),false).find(h=>mode!=='section'||h.point.x<=section.constant+.02);
         const part=hit?.object.userData.part||null;
+        if(part?.motion_group&&explore())toggleGroup(part.motion_group);
         select(part?.id||null);onSelect(part);
+        if(part?.motion_group&&explore())canvas.dispatchEvent(new CustomEvent('mechanism',{detail:part.motion_group}));
     }
     function scale(factor){zoom=THREE.MathUtils.clamp(zoom*factor,.18,14);redraw();}
     function down(e){
@@ -442,10 +520,15 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         for(const m of group.children)if(m.userData.part.nest?.endsWith('-1'))m.visible=!rear;
         updatePose();
     }
-    return { showRear,setMode,setView,highlightShelf,setWing,setRelease,showTray,showBank,select,toggleGroup,groupIsOpen,zoom:scale,reset:()=>setView('hero'),
+    function cupRow(row){
+        for(const mesh of group.children)if(mesh.userData.part.drinkware_row)mesh.visible=!row||mesh.userData.part.drinkware_row===row;
+        updatePose();
+    }
+    function setCycle(value){cycle=value;updatePose();}
+    return { closeAll,mechanisms, setCycle,cupRow,showRear,setMode,setView,highlightShelf,setWing,setRelease,showTray,showBank,select,toggleGroup,groupIsOpen,zoom:scale,reset:()=>setView('hero'),
         setModel(value){model=value;selected=null;rebuild();},
         renderer: renderer?'WebGL2':'Canvas2D',
-        destroy(){observer.disconnect();if(resizeFrame!==null)cancelAnimationFrame(resizeFrame);
+        destroy(){if(animation!==null)cancelAnimationFrame(animation);observer.disconnect();if(resizeFrame!==null)cancelAnimationFrame(resizeFrame);
             for(const [name,listener] of Object.entries(events))canvas.removeEventListener(name,listener);
             for(const m of group.children){m.geometry.dispose();m.material.dispose();}
             floor.geometry.dispose();floor.material.dispose();key.shadow.dispose();tex.dispose();renderer?.dispose();}
