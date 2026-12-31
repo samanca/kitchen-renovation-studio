@@ -1,4 +1,4 @@
-import {createViewport} from './viewport.js?r000033';
+import {createViewport} from './viewport.js?r000034';
 const $=s=>document.querySelector(s);
 const H=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pretty=s=>s.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
@@ -43,7 +43,7 @@ function setupExplore(){
    'ISL-SINK-WASTE-PULLOUT':'Waste & recycling','ISL-SINK-TILT':'Sponge tray','ISL-LEFT-STORAGE-DRAWER':'Microwave base drawer',
    'ISL-LEFT-WOLF-DRAWER':'Microwave','PEN-COLD-SWING':'Refrigerator','PEN-FREEZE-1':'Freezer 1','PEN-FREEZE-2':'Freezer 2',
    'PEN-UPPER-COFFEE-FACE-1':'Above appliances','PEN-UPRETURN-PANTRY-FACE-1':'Upper pantry · left',
-   'PEN-UPRETURN-PANTRY-FACE-2':'Upper pantry · right','PEN-UPRETURN-COLD-FACE-1':'Above refrigerator',
+   'PEN-UPRETURN-PANTRY-FACE-2':'Upper pantry · right','PEN-UPRETURN-COLD-FACE-1':model.reserve?.views.lids?'Above fridge · left':'Above refrigerator','PEN-UPRETURN-COLD-FACE-2':'Above fridge · right','PEN-PYREX':'Pyrex rollout',
    'ISL-RIGHT-ASKO-PANEL':'Dishwasher','PEN-OVEN-LOW':'Oven','PEN-SLIDE-LOW':'Dry food','PEN-FOLD-LOW':'Lower pantry'
  };
  const groups=viewport.mechanisms().filter(id=>labels[id]);
@@ -74,7 +74,7 @@ const is3d=mode==='3d';$('#hero').style.display=is3d?'none':'block';$('#canvas')
  const product=model.garage?.flatMap(row=>row.items).find(i=>i.view===scene);
  document.querySelectorAll('.catalog button').forEach(b=>b.classList.toggle('active',b.dataset.view===scene));
  if(is3d && scene==='grip')scene='storage';
- if(is3d){const pose=scene==='waste'?'waste':['racks','turntable','brew','corner','pets','garage','pockets','spicebook','oils','hoodopen','bakeware','boards','sinktip','sponge','coffee','extended','cookware','cookopen','spices','produce'].includes(scene)?'open':['folded','open','storage','exploded','section'].includes(scene)?scene:'closed';viewport.setMode(pose);viewport.setView((model.drinkware&&stationNames[scene])||product||model.reserve?.views[scene]?scene:['nellie','garage','pockets','uppers','returnwall',...hoodViews,'bakeware','boards','sponge','sinktip',...pantryViews,'islandplan','waste','carriage','service','flatware','tools','wraps','baking','coffee','extended','oven','fridge','cookware','folded','cooking','cookopen','spices','produce','front','rear','side','top','storage','wrap'].includes(scene)?scene:'hero');}
+ if(is3d){const pose=scene==='waste'?'waste':['bulk','lids','racks','turntable','brew','corner','pets','garage','pockets','spicebook','oils','hoodopen','bakeware','boards','sinktip','sponge','coffee','extended','cookware','cookopen','spices','produce'].includes(scene)?'open':['folded','open','storage','exploded','section'].includes(scene)?scene:'closed';viewport.setMode(pose);viewport.setView((model.drinkware&&stationNames[scene])||product||model.reserve?.views[scene]?scene:['nellie','garage','pockets','uppers','returnwall',...hoodViews,'bakeware','boards','sponge','sinktip',...pantryViews,'islandplan','waste','carriage','service','flatware','tools','wraps','baking','coffee','extended','oven','fridge','cookware','folded','cooking','cookopen','spices','produce','front','rear','side','top','storage','wrap'].includes(scene)?scene:'hero');}
  else if(scene==='section')scene='hero';
  if(!is3d)$('#hero').src=asset('renders/'+scene+'.png');
  $('.stage-label').textContent=is3d?'Drag to orbit · Shift-drag to pan · Scroll to zoom':((model.door_actions&&scene==='pockets'?'Plate doors':product?.name||names[scene])+' · '+state.summary.renderer.split(' path tracer')[0]);
@@ -103,6 +103,19 @@ const is3d=mode==='3d';$('#hero').style.display=is3d?'none':'block';$('#canvas')
      viewport.cupRow(Number(btn.dataset.cup));
      trayBar.querySelectorAll('button').forEach(t=>t.classList.toggle('on',btn===t));
    });
+ }
+ if(model.reserve?.views.lids&&scene==='bulk'&&is3d){
+   trayBar.style.display='flex';
+   trayBar.innerHTML='<label>Pyrex access <input type="range" min="0" max="100" value="100" id="cycle"></label><output id="cycleLabel"></output><button id="parkPyrex">Close</button>';
+   const slider=$('#cycle'),btn=$('#parkPyrex');
+   slider.oninput=()=>{
+     const v=Number(slider.value);
+     viewport.setCycle(v/100);
+     btn.textContent=v?'Close':'Open';
+     $('#cycleLabel').textContent=v===0?'Closed':v<50?'Slide left · swing right':v===50?'General shelf':v<=80?'Glass tray forward':'Lid file right';
+   };
+   btn.onclick=()=>{slider.value=Number(slider.value)?0:100;slider.oninput();};
+   slider.oninput();
  }
  if(model.drinkware&&is3d&&['station','coffee','extended'].includes(scene)){
    trayBar.style.display='flex';
@@ -236,16 +249,21 @@ const is3d=mode==='3d';$('#hero').style.display=is3d?'none':'block';$('#canvas')
    if(scene==='cupboard')$('#drawerSummary').textContent='From the bottom up · 12 dinner and 12 salad plates, then mugs and water glasses, then 12 cereal and 12 small bowls. Extra mugs, tea and espresso cups sit higher up.';
    if(scene==='nellie')$('#drawerSummary').textContent='Reserve · 12 of each Nellie dish, six wine glasses and six Champagne flutes. High storage requires assisted access.';
  }
+ if(model.reserve?.views.lids&&$('#drawerSummary')){
+   if(scene==='bulk')$('#drawerSummary').textContent='48 bases in ten stacks. Open halfway to use the empty lower shelf. Extend fully to bring the lid rack across. Keep produce closed during rollout.';
+   if(scene==='lids')$('#drawerSummary').textContent='Front row · 6-cup and 3-cup rectangles, then 4-cup rounds. Back row · 4-cup squares, 2-cup rectangles and 1-cup rounds. Lid spacing is provisional.';
+   if(scene==='returnwall')$('#drawerSummary').textContent='The two doors above the refrigerator open independently. Pyrex and produce share the corner and must open separately.';
+ }
  setupExplore();
  $('#strip').innerHTML=is3d?'': [...(model.room?.tray_depth?['cookware','oven','fridge']:[]),...(model.room?.left_upper?['spices','produce']:[]),...(model.room?['front','rear','side']:['hero']),...(model.appliance_layout?.sink_storage?['storage']:[]),...(model.appliance_layout?.finishes?['grip','wrap']:[]),'open','exploded','detail'].map(k=>`<button class="thumb ${scene===k?'on':''}" data-view="${k}"><img src="${asset('renders/'+k+'.png')}" alt="">${names[k]}</button>`).join('');
  $('#strip').style.display=is3d?'none':'flex';document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{scene=b.dataset.view;switchView();});partInfo();}
 const state={summary:{renderer:'Mitsuba'}};
 let model,viewport,selected,unit='in',scene='hero',mode='render';
-const asset=p=>'./'+p+'?r000033';
+const asset=p=>'./'+p+'?r000034';
 const status=msg=>$('#status').textContent=msg;
 names.spices='Round board';names.produce='Pantry door';names.section='Section';
 async function boot(){
- const res=await fetch('./model.json?r000033');
+ const res=await fetch('./model.json?r000034');
  if(!res.ok)throw Error('Model unavailable');
  model=await res.json();
  if(model.split){

@@ -7,7 +7,7 @@ const finishes = {
     brass: 0xb69157, brushed_brass: 0xb69157, fireclay: 0xf0ece3, glass: 0xa3c3be,
     satin_pull:0xcfd1d3, smoked_glass: 0x11151a, bronze: 0x65452b, bond: 0xaaa090, graphite_polymer: 0x4f5457, sage_polymer: 0x75997d, stainless: 0xb6b9b6, hardware: 0x7c7d78, walnut: 0x85624d,
 };
-const VIEWS = {racks:[2,.49],cupboard:[3.09,.06],station:[1.68,.1],turntable:[2.04,.5],snacks:[1.83,.48],brew:[1.95,.43],corner:[1.75,.1],pets:[1.9,.47],bulk:[1.24,.27],drinks:[1.82,.58],sodas:[1.82,.58],jars:[1.82,.58],nellie:[3.04,.07],garage:[3.03,.09],pockets:[2.99,.17],uppers:[2.58,.30],returnwall:[Math.PI/2,0],spicebook:[2.44,.13],oils:[-2.44,.14],hoodopen:[Math.PI,-.065],hoodclosed:[2.96,-.065],boards:[-1.89,.43],bakeware:[3.04,.09],sponge:[.09,1.18],sinktip:[.31,.69],fruit:[3.11,1.24],drygoods:[3.11,1.24],grains:[3.11,1.24],islandplan:[0,Math.PI/2-.001],waste:[.69,.46],service:[.04,.04],carriage:[2.59,.54],flatware:[3.11,1.22],tools:[3.11,1.22],wraps:[3.11,1.22],baking:[3.11,1.22],coffee:[3.09,.045],extended:[2.68,.33],cookware:[2.9,.31],oven:[2.94,.15],fridge:[1.85,.14],folded:[2.82,.14],cooking:[Math.PI,0],cookopen:[2.66,.21],spices:[2.05,.31],produce:[2.74,.43],hero:[.48,.39],wrap:[Math.PI+.516,.41],storage:[.32,.65],front:[0,0],rear:[Math.PI,0],side:[Math.PI/2,0],top:[0,Math.PI/2-.001]};
+const VIEWS = {racks:[2,.49],cupboard:[3.09,.06],station:[1.68,.1],turntable:[2.04,.5],snacks:[1.83,.48],brew:[1.95,.43],corner:[1.75,.1],pets:[1.9,.47],bulk:[1.23,.56],lids:[1.89,1.04],drinks:[1.82,.58],sodas:[1.82,.58],jars:[1.82,.58],nellie:[3.04,.07],garage:[3.03,.09],pockets:[2.99,.17],uppers:[2.58,.30],returnwall:[Math.PI/2,0],spicebook:[2.44,.13],oils:[-2.44,.14],hoodopen:[Math.PI,-.065],hoodclosed:[2.96,-.065],boards:[-1.89,.43],bakeware:[3.04,.09],sponge:[.09,1.18],sinktip:[.31,.69],fruit:[3.11,1.24],drygoods:[3.11,1.24],grains:[3.11,1.24],islandplan:[0,Math.PI/2-.001],waste:[.69,.46],service:[.04,.04],carriage:[2.59,.54],flatware:[3.11,1.22],tools:[3.11,1.22],wraps:[3.11,1.22],baking:[3.11,1.22],coffee:[3.09,.045],extended:[2.68,.33],cookware:[2.9,.31],oven:[2.94,.15],fridge:[1.85,.14],folded:[2.82,.14],cooking:[Math.PI,0],cookopen:[2.66,.21],spices:[2.05,.31],produce:[2.74,.43],hero:[.48,.39],wrap:[Math.PI+.516,.41],storage:[.32,.65],front:[0,0],rear:[Math.PI,0],side:[Math.PI/2,0],top:[0,Math.PI/2-.001]};
 
 function textures() {
     const cache = new Map();
@@ -76,7 +76,7 @@ function cadGeometry(part) {
 function posedMatrix(part, mode, center, step=1) {
     const m=new THREE.Matrix4();
     const motion=part.motion;
-    const u=['rack','carousel'].includes(motion?.stage)?Math.max(0,5*step-4):motion?.stage==='extend'?Math.max(0,2*step-1):motion?.stage==='swing'?Math.min(1,2*step):step;
+    const u=motion?.stage==='glass'?Math.min(1,Math.max(0,(step-.5)/.3)):['rack','carousel'].includes(motion?.stage)?Math.max(0,5*step-4):motion?.stage==='extend'?Math.max(0,2*step-1):motion?.stage==='swing'?Math.min(1,2*step):step;
     if (mode==='open' && motion?.kind==='tilt') {
         const [x,y,z]=motion.pivot;
         return m.makeTranslation(x,y,z).multiply(new THREE.Matrix4().makeRotationX(THREE.MathUtils.degToRad(motion.angle_deg*u)))
@@ -250,6 +250,7 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
     }
     function groupIsOpen(id){
         if (overrides.has(id)) return overrides.get(id);
+        if(model.reserve?.views.lids&&id==='PEN-PRODUCE-DOOR'&&stationView==='hero'&&mode==='open')return false;
         if (stationView==='pockets' && mode==='open') return ['PEN-RIGHT-FOLD','PEN-LEFT-FOLD','PEN-PLATES-LOWER','PEN-PLATES-UPPER'].includes(id);
         if (stationView==='sinktip' && mode==='open') return id==='ISL-SINK-TILT';
         if (mode==='waste') return id===model.appliance_layout.sink_storage.motion_group;
@@ -276,10 +277,15 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
         if(tweens.size)animation=requestAnimationFrame(animate);
     }
     function changeGroup(id,open){
+        const other=id==='PEN-PYREX'?'PEN-PRODUCE-DOOR':id==='PEN-PRODUCE-DOOR'?'PEN-PYREX':null;
+        if(open&&other&&model.reserve?.views.lids&&(groupIsOpen(other)||tweens.has(other))){
+            // Park the adjacent mechanism before starting this stroke.
+            overrides.set(other,false);tweens.delete(other);wingAngles.delete(other);updatePose(true);
+        }
         const from=tweens.get(id)?.current??Number(groupIsOpen(id));
         wingAngles.delete(id);overrides.set(id,open);
         if(explore()&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-            tweens.set(id,{from,to:Number(open),time:performance.now(),current:from,duration:id==='PEN-BAR-SWING'?1550:540});
+            tweens.set(id,{from,to:Number(open),time:performance.now(),current:from,duration:id==='PEN-PYREX'?2000:id==='PEN-BAR-SWING'?1550:540});
             if(animation===null)animation=requestAnimationFrame(animate);
         }else updatePose(explore());
     }
@@ -298,7 +304,7 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
             const angle=wingAngles.get(p.motion_group);
             const part=angle===undefined?p:{...p,motion:{...p.motion,angle_deg:Math.sign(p.motion.angle_deg)*angle}};
             const tween=tweens.get(p.motion_group);
-            const manual=cycle!==null&&p.motion_group==='PEN-BAR-SWING';
+            const manual=cycle!==null&&p.motion_group===(stationView==='bulk'?'PEN-PYREX':'PEN-BAR-SWING');
             mesh.matrix.copy(posedMatrix(part,manual||tween?'open':pose,center,manual?cycle:tween?.current??1));
             if(!manual&&['pockets','coffee','cookopen'].includes(stationView)&&['PEN-RIGHT-FOLD','PEN-BAR-SWING'].includes(p.motion_group)&&['extend','carousel','rack'].includes(p.motion?.stage))mesh.matrix.identity();
             if(stationView==='bakeware' && p.motion?.stage==='extend')mesh.matrix.identity();
@@ -355,7 +361,8 @@ export function createViewport(canvas, model, {onSelect=()=>{}}={}) {
             m.visible=model.garage&&view==='front'?id.startsWith('ISL-'):
                 view==='corner'?/^PEN-(RS-|UPRETURN-)/.test(id)&&!id.includes('-FACE-')&&!/^PEN-RS-(BLIND|SCRIBE)$/.test(id):
                 view==='pets'?/^PEN-RS-(PET-|SHIFT2-)/.test(id):
-                view==='bulk'?/^PEN-RS-(BULK-|LOW-(FLOOR|SIDE|BACK|COUNTER))/.test(id):
+                view==='lids'?id.startsWith('PEN-RS-LIDS-'):
+                view==='bulk'?m.userData.part.motion_group==='PEN-PYREX'||/^PEN-RS-(BULK-|LOW-MID|LOW-(FLOOR|SIDE|BACK|COUNTER))/.test(id):
                 ['jars','drinks','sodas'].includes(view)?id.startsWith('PEN-RS-'+({jars:'JAR-',drinks:'MILK-',sodas:'CAN-'})[view]):
                 view==='cupboard'?m.userData.part.service_zone?m.userData.part.service_zone==='daily':/^PEN-LEFT-(?!DOOR|SILL|EDGE)/.test(id):
                 view==='snacks'?id.startsWith('PEN-BAR-SNACK-'):
