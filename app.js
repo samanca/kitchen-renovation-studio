@@ -1,4 +1,4 @@
-import {createViewport} from './viewport.js?r000034';
+import {createViewport} from './viewport.js?r000035';
 const $=s=>document.querySelector(s);
 const H=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pretty=s=>s.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
@@ -259,11 +259,11 @@ const is3d=mode==='3d';$('#hero').style.display=is3d?'none':'block';$('#canvas')
  $('#strip').style.display=is3d?'none':'flex';document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{scene=b.dataset.view;switchView();});partInfo();}
 const state={summary:{renderer:'Mitsuba'}};
 let model,viewport,selected,unit='in',scene='hero',mode='render';
-const asset=p=>'./'+p+'?r000034';
+const asset=p=>'./'+p+'?r000035';
 const status=msg=>$('#status').textContent=msg;
 names.spices='Round board';names.produce='Pantry door';names.section='Section';
 async function boot(){
- const res=await fetch('./model.json?r000034');
+ const res=await fetch('./model.json?r000035');
  if(!res.ok)throw Error('Model unavailable');
  model=await res.json();
  if(model.split){
